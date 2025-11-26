@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Modern Selfie Studio</title>
+  <style>
+    :root{
+      --bg1:#0b1220; --bg2:#071018; --card:#0f1720;
+      --accent1:#ff7ab6; --accent2:#ffb25a; --accent3:#22c55e;
+      --muted:rgba(255,255,255,0.18);
+      --glass: rgba(255,255,255,0.04);
+      --txt: #e6eef8;
+      --small: 13px;
+      font-family: Inter, "Segoe UI", Roboto, system-ui, -apple-system, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%; margin:0; background:linear-gradient(180deg,var(--bg1),var(--bg2)); color:var(--txt);}
+    .wrap{max-width:1100px; margin:28px auto; padding:22px; display:grid; gap:20px;}
+    header{display:flex; justify-content:space-between; align-items:center; gap:12px;}
+    h1{margin:0; font-size:20px; letter-spacing:0.6px;}
+    .sub{color:#9fb0c9; font-size:13px;}
+    main{display:grid; grid-template-columns: 2fr 1fr; gap:18px; align-items:start;}
+    /* camera card */
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border-radius:14px; padding:14px; box-shadow: 0 8px 30px rgba(2,6,23,0.6); border:1px solid rgba(255,255,255,0.04);}
+    .video-wrapper{position:relative; border-radius:10px; overflow:hidden; background:#000; aspect-ratio: 16/9; display:flex; align-items:center; justify-content:center;}
+    video{width:100%; height:100%; object-fit:cover; display:block; transform:scaleX(-1);} /* mirror by default visually */
+    .overlay-count{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:72px; color:white; background:rgba(0,0,0,0.45);}
+    .controls{display:flex; justify-content:space-between; gap:12px; margin-top:12px; align-items:center;}
+    .left, .right{display:flex; gap:10px; align-items:center;}
+    button{border:0; padding:10px 14px; border-radius:8px; cursor:pointer; font-weight:600; color:var(--txt); background:transparent;}
+    .btn-start{background:linear-gradient(90deg,#06b6d4,#3b82f6); color:white; box-shadow:0 6px 18px rgba(59,130,246,0.2);}
+    .btn-stop{background:linear-gradient(90deg,#ef4444,#f97316); color:white;}
+    .btn-timer{background:linear-gradient(90deg,#7c3aed,#a78bfa); color:white;}
+    .btn-click{background:linear-gradient(90deg,var(--accent1),var(--accent2)); color:#06121b; padding:14px 28px; border-radius:999px; font-size:18px; box-shadow:0 10px 30px rgba(255,122,182,0.14);}
+    .iconless{padding:8px 10px;}
+    .right small{color: #9fb0c9; font-size:12px;}
+    /* side panel */
+    aside{display:flex; flex-direction:column; gap:12px;}
+    .panel{padding:12px; background:var(--glass); border-radius:12px; border:1px solid rgba(255,255,255,0.03);}
+    label{display:block; font-size:13px; color:#bcd3e9; margin-bottom:6px;}
+    input[type="range"]{width:100%;}
+    .thumbs{display:grid; grid-template-columns:repeat(3,1fr); gap:8px;}
+    .thumbs img{width:100%; height:66px; object-fit:cover; border-radius:8px; cursor:pointer; border:2px solid transparent;}
+    .thumbs img.selected{border-color:var(--accent3);}
+    .info{font-size:12px; color:#9fb0c9;}
+    footer{grid-column:1/-1; text-align:center; color:#8fa8c6; font-size:12px;}
+    .hidden{display:none;}
+    .status{font-size:13px; color:#bcd3e9;}
+    /* responsive */
+    @media (max-width:900px){ main{grid-template-columns:1fr; } .wrap{padding:12px;} h1{font-size:18px;} .btn-click{width:100%} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>📷 Modern Selfie Studio</h1>
+        <div class="sub">Clean interface • quick filters • gallery</div>
+      </div>
+      <div class="status" id="statusText">Ready</div>
+    </header>
+
+    <main>
+      <!-- Camera Card -->
+      <section class="card">
+        <div class="video-wrapper" id="videoCard">
+          <video id="video" playsinline autoplay muted></video>
+          <div id="countdown" class="overlay-count hidden">3</div>
+        </div>
+
+        <div class="controls">
+          <div class="left">
+            <button id="startBtn" class="btn-start">Start</button>
+            <button id="stopBtn" class="btn-stop">Stop</button>
+            <button id="timerBtn" class="btn-timer">3s Timer</button>
+            <button id="mirrorBtn" class="iconless">Mirror: <span id="mirrorState">On</span></button>
+          </div>
+
+          <div class="right">
+            <small>Tip: Allow camera → adjust sliders → click to capture</small>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:center; margin-top:12px;">
+          <button id="clickBtn" class="btn-click">Click</button>
+        </div>
+
+        <!-- Hidden canvas used for capture -->
+        <canvas id="captureCanvas" class="hidden"></canvas>
+      </section>
+
+      <!-- Side Panel -->
+      <aside>
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>Adjustments</strong>
+            <small class="info">Live preview & capture filters</small>
+          </div>
+
+          <div style="margin-top:10px;">
+            <label>Brightness <span id="brightVal">1.00</span></label>
+            <input id="bright" type="range" min="0.4" max="1.8" step="0.01" value="1">
+          </div>
+
+          <div style="margin-top:8px;">
+            <label>Contrast <span id="contrastVal">1.00</span></label>
+            <input id="contrast" type="range" min="0.5" max="1.8" step="0.01" value="1">
+          </div>
+
+          <div style="margin-top:8px;">
+            <label>Saturation <span id="saturateVal">1.00</span></label>
+            <input id="saturate" type="range" min="0.2" max="2" step="0.01" value="1">
+          </div>
+
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <button id="downloadBtn" class="iconless">Download</button>
+            <button id="saveBtn" class="iconless">Save to gallery</button>
+            <button id="clearGalleryBtn" class="iconless">Clear</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <strong>Recent Shots</strong>
+          <div class="thumbs" id="thumbs"></div>
+          <div style="margin-top:8px;" class="info">Click a thumbnail to preview or download it.</div>
+        </div>
+
+      </aside>
+
+      <footer>Built with PyQt6 • Camera access enabled via localhost</footer>
+    </main>
+  </div>
+
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <script>
+    // WebChannel setup for Python communication
+    let imageHandler = null;
+    new QWebChannel(qt.webChannelTransport, function(channel) {
+      imageHandler = channel.objects.imageHandler;
+      console.log('✓ Connected to Python backend');
+    });
+
+    // App logic
+    const video = document.getElementById('video');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const clickBtn = document.getElementById('clickBtn');
+    const timerBtn = document.getElementById('timerBtn');
+    const mirrorBtn = document.getElementById('mirrorBtn');
+    const mirrorState = document.getElementById('mirrorState');
+    const countdownEl = document.getElementById('countdown');
+    const statusText = document.getElementById('statusText');
+
+    const bright = document.getElementById('bright');
+    const contrast = document.getElementById('contrast');
+    const saturate = document.getElementById('saturate');
+    const brightVal = document.getElementById('brightVal');
+    const contrastVal = document.getElementById('contrastVal');
+    const saturateVal = document.getElementById('saturateVal');
+
+    const downloadBtn = document.getElementById('downloadBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    const clearGalleryBtn = document.getElementById('clearGalleryBtn');
+    const thumbs = document.getElementById('thumbs');
+    const canvas = document.getElementById('captureCanvas');
+
+    let stream = null;
+    let mirror = true;
+    let gallery = [];
+    let lastCaptured = null;
+    let countdownRunning = false;
+
+    function applyVideoFilters(){
+      const f = `brightness(${bright.value}) contrast(${contrast.value}) saturate(${saturate.value})`;
+      video.style.filter = f;
+      brightVal.textContent = Number(bright.value).toFixed(2);
+      contrastVal.textContent = Number(contrast.value).toFixed(2);
+      saturateVal.textContent = Number(saturate.value).toFixed(2);
+    }
+
+    // Start camera (must be called from user gesture)
+    async function startCamera(){
+      try {
+        if (stream) {statusText.textContent='Camera already running'; return;}
+        
+        statusText.textContent = 'Requesting camera access...';
+        console.log('Requesting camera access...');
+        
+        // Request camera with fallback constraints
+        let constraints = {
+          video: {
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            facingMode: 'user'
+          },
+          audio: false
+        };
+        
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (e) {
+          console.warn('High res request failed, trying basic:', e);
+          // Fallback to basic request
+          stream = await navigator.mediaDevices.getUserMedia({video: true, audio: false});
+        }
+        
+        if (!stream) {
+          throw new Error('No stream returned from getUserMedia');
+        }
+        
+        console.log('Stream obtained:', stream);
+        video.srcObject = stream;
+        
+        // Ensure video plays
+        let playPromise = video.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(err => console.error('Play error:', err));
+        }
+        
+        // Wait a bit for video to load before checking
+        setTimeout(() => {
+          if (video.readyState >= 2) {
+            statusText.textContent = 'Camera: running ✓';
+            console.log('Camera started successfully');
+          } else {
+            console.log('Video readyState:', video.readyState);
+          }
+        }, 800);
+        
+      } catch (err) {
+        console.error('Camera error:', err);
+        statusText.textContent = 'Camera: access denied - ' + err.name;
+        alert('Camera access failed: ' + err.message + '\n\nPlease:\n1. Check Windows Settings > Privacy > Camera\n2. Allow camera access\n3. Ensure no other app is using the camera\n4. Restart the app');
+      }
+    }
+
+    function stopCamera(){
+      if (!stream) { statusText.textContent='Camera: stopped'; return; }
+      stream.getTracks().forEach(t => t.stop());
+      video.srcObject = null;
+      stream = null;
+      statusText.textContent = 'Camera: stopped';
+    }
+
+    function setMirror(on){
+      mirror = on;
+      if (mirror) {
+        video.style.transform = 'scaleX(-1)';
+        mirrorState.textContent='On';
+      } else {
+        video.style.transform = 'none';
+        mirrorState.textContent='Off';
+      }
+    }
+
+    // Capture: draw video onto canvas with applied filters and mirror handling
+    function capturePhoto(){
+      if (!stream && video.readyState < 2) {
+        alert('Camera not running.');
+        return;
+      }
+      const w = video.videoWidth || 1280;
+      const h = video.videoHeight || 720;
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      // apply same CSS filters to canvas using ctx.filter (modern browsers)
+      ctx.save();
+      ctx.filter = `brightness(${bright.value}) contrast(${contrast.value}) saturate(${saturate.value})`;
+
+      if (mirror) {
+        // flip horizontally, draw image mirrored
+        ctx.translate(w,0);
+        ctx.scale(-1,1);
+        ctx.drawImage(video, 0, 0, w, h);
+      } else {
+        ctx.drawImage(video, 0, 0, w, h);
+      }
+      ctx.restore();
+
+      const dataUrl = canvas.toDataURL('image/png');
+      lastCaptured = dataUrl;
+      addToGallery(dataUrl);
+      return dataUrl;
+    }
+
+    function addToGallery(dataUrl){
+      gallery.unshift(dataUrl);
+      if (gallery.length > 12) gallery.pop();
+      renderGallery();
+    }
+
+    function renderGallery(){
+      thumbs.innerHTML = '';
+      gallery.forEach((src, idx) => {
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = 'shot-' + idx;
+        img.addEventListener('click', () => {
+          // preview => set lastCaptured and allow download
+          lastCaptured = src;
+          // mark selected
+          document.querySelectorAll('#thumbs img').forEach(i=>i.classList.remove('selected'));
+          img.classList.add('selected');
+        });
+        thumbs.appendChild(img);
+      });
+    }
+
+    // Countdown (3..2..1)
+    async function startCountdown(seconds=3){
+      if (countdownRunning) return;
+      countdownRunning = true;
+      countdownEl.classList.remove('hidden');
+      let s = seconds;
+      countdownEl.textContent = s;
+      const tick = () => {
+        s--;
+        if (s <= 0) {
+          countdownEl.classList.add('hidden');
+          countdownRunning = false;
+          const data = capturePhoto();
+          statusText.textContent = 'Captured ✔';
+          // small flash: briefly set a white overlay
+          flashCard();
+          return;
+        }
+        countdownEl.textContent = s;
+        setTimeout(tick, 1000);
+      }
+      setTimeout(tick, 1000);
+    }
+
+    function flashCard(){
+      const card = document.getElementById('videoCard');
+      const flash = document.createElement('div');
+      flash.style.position='absolute';
+      flash.style.inset='0';
+      flash.style.background='white';
+      flash.style.opacity='0.25';
+      card.appendChild(flash);
+      setTimeout(()=> flash.remove(),120);
+    }
+
+    // Download last captured (save to disk via Python)
+    function downloadLast(){
+      if (!lastCaptured) { alert('No photo to download.'); return; }
+      if (imageHandler) {
+        imageHandler.save_photo(lastCaptured, function(result) {
+          if (result.success) {
+            statusText.textContent = '✓ Saved: ' + result.filename;
+          } else {
+            alert('Error saving: ' + result.error);
+          }
+        });
+      } else {
+        alert('Python backend not connected. Try reloading the app.');
+      }
+    }
+
+    // Event wiring
+    startBtn.addEventListener('click', startCamera);
+    stopBtn.addEventListener('click', stopCamera);
+    mirrorBtn.addEventListener('click', ()=> setMirror(!mirror));
+    clickBtn.addEventListener('click', ()=> { capturePhoto(); statusText.textContent='Captured ✔'; flashCard(); });
+    timerBtn.addEventListener('click', ()=> startCountdown(3));
+    downloadBtn.addEventListener('click', downloadLast);
+    saveBtn.addEventListener('click', ()=> {
+      if (!lastCaptured) return alert('No captured image yet.');
+      if (imageHandler) {
+        imageHandler.save_photo(lastCaptured, function(result) {
+          if (result.success) {
+            addToGallery(lastCaptured);
+            statusText.textContent = 'Saved to gallery: ' + result.filename;
+          }
+        });
+      } else {
+        addToGallery(lastCaptured);
+        statusText.textContent = 'Saved to gallery';
+      }
+    });
+    clearGalleryBtn.addEventListener('click', ()=> { 
+      if (imageHandler) {
+        imageHandler.clear_gallery(function(result) {
+          if (result.success) {
+            gallery=[]; 
+            lastCaptured=null; 
+            renderGallery(); 
+            statusText.textContent='✓ Gallery cleared';
+          }
+        });
+      } else {
+        gallery=[]; 
+        lastCaptured=null; 
+        renderGallery(); 
+        statusText.textContent='Gallery cleared';
+      }
+    });
+
+    // sliders
+    [bright, contrast, saturate].forEach(el => el.addEventListener('input', applyVideoFilters));
+    // initial apply
+    applyVideoFilters();
+
+    // Clean up when leaving page
+    window.addEventListener('beforeunload', ()=> { if(stream) stream.getTracks().forEach(t=>t.stop()); });
+
+    // helpful: attempt to auto-start if on HTTPS and user hasn't blocked (but keep user gesture recommended)
+    (function tryAutostart(){
+      if (location.protocol === 'https:' ) {
+        // don't auto-start silently — many browsers require a user gesture; keep as optional
+        // we just update the hint
+        document.getElementById('statusText').textContent = 'Ready — press Start to allow camera';
+      } else {
+        document.getElementById('statusText').textContent = 'Use HTTPS (or localhost) to allow camera access';
+      }
+    })();
+  </script>
+</body>
+</html>

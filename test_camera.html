@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Camera Test</title>
+  <style>
+    body { 
+      background: #0b1220; 
+      color: #e6eef8; 
+      font-family: Arial; 
+      padding: 20px;
+      margin: 0;
+    }
+    h1 { color: #ff7ab6; }
+    video { 
+      width: 100%; 
+      max-width: 640px; 
+      background: #000; 
+      margin: 20px 0;
+      border-radius: 10px;
+    }
+    button {
+      padding: 10px 20px;
+      margin: 5px;
+      background: #00bcd4;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    #status {
+      padding: 10px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 5px;
+      margin: 10px 0;
+    }
+    .error { color: #ff4444; }
+    .success { color: #44ff44; }
+  </style>
+</head>
+<body>
+  <h1>📷 Camera Access Test</h1>
+  
+  <div id="status">Status: Initializing...</div>
+  
+  <video id="video" playsinline autoplay muted></video>
+  
+  <div>
+    <button onclick="startCamera()">Start Camera</button>
+    <button onclick="stopCamera()">Stop Camera</button>
+  </div>
+  
+  <pre id="log" style="background: rgba(0,0,0,0.5); padding: 10px; border-radius: 5px; max-height: 200px; overflow-y: auto;"></pre>
+
+  <script>
+    let stream = null;
+    const video = document.getElementById('video');
+    const status = document.getElementById('status');
+    const log = document.getElementById('log');
+
+    function addLog(msg) {
+      console.log(msg);
+      log.textContent += msg + '\n';
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function startCamera() {
+      try {
+        addLog('🔄 Requesting camera access...');
+        status.textContent = 'Status: Requesting camera...';
+        
+        // Check if mediaDevices is available
+        if (!navigator.mediaDevices) {
+          throw new Error('mediaDevices not available');
+        }
+        
+        addLog('✓ mediaDevices API available');
+        
+        // Try to get camera
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        
+        addLog('✓ Got stream: ' + stream.id);
+        addLog('✓ Video tracks: ' + stream.getVideoTracks().length);
+        
+        video.srcObject = stream;
+        
+        // Wait for video to play
+        await new Promise((resolve, reject) => {
+          video.onloadedmetadata = () => {
+            video.play().then(resolve).catch(reject);
+          };
+          setTimeout(() => reject(new Error('Timeout')), 5000);
+        });
+        
+        addLog('✓ Video playing! ' + video.videoWidth + 'x' + video.videoHeight);
+        status.textContent = 'Status: Camera running ✓';
+        status.className = 'success';
+        
+      } catch (err) {
+        addLog('❌ Error: ' + err.name + ': ' + err.message);
+        status.textContent = 'Status: ' + err.message;
+        status.className = 'error';
+      }
+    }
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+        video.srcObject = null;
+        addLog('✓ Camera stopped');
+        status.textContent = 'Status: Camera stopped';
+      }
+    }
+
+    // Auto-check on load
+    window.addEventListener('load', () => {
+      addLog('Page loaded');
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        addLog('✓ Camera API supported');
+      } else {
+        addLog('❌ Camera API NOT supported');
+      }
+    });
+  </script>
+</body>
+</html>
